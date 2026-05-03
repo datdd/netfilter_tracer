@@ -56,14 +56,25 @@ make linux-menuconfig
 
 ### **3.2 Key Networking & Integration Options**
 
-Enable these options to support the network stack and Shared Folders (9P):
+Enable these options to support the network stack, namespaces, NAT, and Shared Folders (9P):
 
-* **Networking support -> Networking options:** Enable TCP/IP networking, Netfilter.
+* **Networking support -> Networking options:** 
+  * Enable TCP/IP networking, Netfilter.
+  * Enable Network Namespaces (`CONFIG_NET_NS`).
+* **Networking support -> Networking options -> Network packet filtering framework (Netfilter):**
+  * **Core Netfilter Configuration:**
+    * Enable `Netfilter nf_tables NAT module` (`CONFIG_NFT_NAT`).
+    * Enable `Netfilter nf_tables masquerade support` (`CONFIG_NFT_MASQ`).
+    * Enable `MASQUERADE target support` under Xtables (`CONFIG_NETFILTER_XT_TARGET_MASQUERADE`).
+  * **IP: Netfilter Configuration:**
+    * Enable `IPv4 NAT` (`CONFIG_IP_NF_NAT`).
+    * Enable `MASQUERADE target support` (`CONFIG_IP_NF_TARGET_MASQUERADE`).
 * **Networking support -> Plan 9 Resource Protocol support (9P):** Enable 9P Virtio transport.
 * **File systems -> Network File Systems:**
   * Enable 9P2000 support.
   * Enable 9P2000.L (Linux) protocol support.
 * **Kernel hacking:** Enable Compile the kernel with debug info.
+* **Device Drivers -> Network device support -> Network core driver support:** Enable Virtual ethernet pair device (`CONFIG_VETH`).
 * **Device Drivers -> Network device support:** Enable Virtio network driver.
 
 ## **4. Compilation Lifecycle**
@@ -101,7 +112,7 @@ qemu-system-x86_64 \
 ### **6.1 Specialized Makefile**
 
 ```make
-obj-m += icmp_tracer.o
+obj-m += netfilter_tracer.o
 
 BR_PATH = $(HOME)/buildroot  
 KDIR    := $(BR_PATH)/output/build/linux-custom  
@@ -157,3 +168,32 @@ mount -t 9p -o trans=virtio shared_dir /mnt/shared
 2. **Guest:** `cd /mnt/shared && insmod your_module.ko`.  
 3. **Guest:** Debug with `dmesg` or `gdb`.  
 4. **Guest:** `rmmod your_module` before updating.
+
+## **9. Establishing a Virtual Network Topology**
+
+You can simulate complex networks (like a Hub-and-Spoke model) inside the QEMU VM using network namespaces and virtual ethernet (`veth`) pairs.
+
+### **9.1 Running the Network Setup Script**
+
+Once the VM is running and the shared folder is mounted (as described in Section 8), you can execute the setup script:
+
+```bash
+cd /mnt/shared/scripts
+./qemu_setup_network.sh
+```
+
+This script will:
+1. Create isolated network namespaces (`ns-pca`, `ns-ra`, `ns-rb`, `ns-rc`, `ns-server`).
+2. Link them together using `veth` pairs to form a simulated physical topology.
+3. Assign IP addresses and loopback interfaces.
+4. Set up default routes, static routes, and NAT/Masquerading for full end-to-end connectivity.
+
+### **9.2 Cleaning Up the Topology**
+
+To reset the network state, you can run the cleanup script:
+
+```bash
+./qemu_cleanup_network.sh
+```
+
+This will delete all namespaces. Any `veth` interfaces attached to those namespaces will be automatically destroyed by the kernel, cleanly reverting the environment back to its default state.

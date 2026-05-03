@@ -6,6 +6,7 @@
 #include <linux/ip.h>
 #include <linux/inet.h>
 #include <linux/errno.h>
+#include <net/net_namespace.h>
 
 #define TRACER_VERSION "2.0"
 #define MAX_HOOK_NUM 4
@@ -161,6 +162,21 @@ static int validate_parameters(void)
     return 0;
 }
 
+static int __net_init tracer_net_init(struct net *net)
+{
+    return nf_register_net_hook(net, &nfho);
+}
+
+static void __net_exit tracer_net_exit(struct net *net)
+{
+    nf_unregister_net_hook(net, &nfho);
+}
+
+static struct pernet_operations tracer_net_ops = {
+    .init = tracer_net_init,
+    .exit = tracer_net_exit,
+};
+
 /**
  * @brief Module initialization function
  * @return 0 on success, negative error code on failure
@@ -195,10 +211,10 @@ static int __init adv_tracer_init(void)
     nfho.pf = (layer == 2) ? NFPROTO_BRIDGE : NFPROTO_IPV4;
     nfho.priority = NF_IP_PRI_FIRST;
 
-    /* Register the hook */
-    ret = nf_register_net_hook(&init_net, &nfho);
+    /* Register the hook for all namespaces */
+    ret = register_pernet_subsys(&tracer_net_ops);
     if (ret) {
-        pr_err("Tracer: Failed to register netfilter hook: %d\n", ret);
+        pr_err("Tracer: Failed to register pernet subsystem: %d\n", ret);
         return ret;
     }
 
@@ -216,7 +232,7 @@ static int __init adv_tracer_init(void)
  */
 static void __exit adv_tracer_exit(void)
 {
-    nf_unregister_net_hook(&init_net, &nfho);
+    unregister_pernet_subsys(&tracer_net_ops);
     pr_info("Netfilter Tracer v%s Unloaded\n", TRACER_VERSION);
 }
 
